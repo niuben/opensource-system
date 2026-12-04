@@ -1,10 +1,21 @@
-import { defineConfig } from "vite";
-import { readFileSync } from "node:fs";
-import pageProbe from "../../dist/vite/plugin.js";
+import { defineConfig, type Plugin } from "vite";
+import webPilot from "../../dist/vite/plugin.js";
 
-const token = process.env.PAGE_PROBE_TOKEN ??
-  readFileSync(new URL("../../.page-probe-token", import.meta.url), "utf8").trim();
+const demoApi: Plugin = {
+  name: "webpilot-demo-api",
+  configureServer(server) {
+    server.middlewares.use("/api/demo-data", (request, response) => {
+      if (request.method !== "GET") {
+        response.statusCode = 405;
+        response.end();
+        return;
+      }
+      response.setHeader("Content-Type", "application/json; charset=utf-8");
+      response.end(JSON.stringify({ message: "Demo API response", value: 42 }));
+    });
+  },
+};
 
 export default defineConfig({
-  plugins: [pageProbe({ token })],
+  plugins: [webPilot(), demoApi],
 });

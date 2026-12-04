@@ -16,6 +16,10 @@
     "./probe": {
       "types": "./dist/probe/client.d.ts",
       "import": "./dist/probe/client.js"
+    },
+    "./config": {
+      "types": "./dist/shared/config.d.ts",
+      "import": "./dist/shared/config.js"
     }
   },
   "scripts": {

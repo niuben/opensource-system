@@ -20,14 +20,24 @@ npm install
 npm run build
 ```
 
-构建后可生成 npm tarball：
+需要本地打包时可生成 npm tarball：
 
 ```sh
 npm pack
-# ninebot-webpilot-0.1.0.tgz
+# ninebot-webpilot-0.0.2-beta.1.tgz
 ```
 
-本地示例的 OpenCode 和 Vite 配置共用 `.page-probe-token` 中的 token；该文件已加入 Git 忽略规则。`PAGE_PROBE_*` 环境变量和 `__PAGE_PROBE__` 目前仍作为运行时接口名称保留。
+`PAGE_PROBE_*` 环境变量和 `__PAGE_PROBE__` 目前仍作为运行时接口名称保留。
+
+WebPilot 使用独立配置文件 `~/.config/webpilot/config.json`（遵循 `XDG_CONFIG_HOME`），与 OpenCode 解耦。文件权限应限制为仅当前用户可读：
+
+```json
+{
+  "token": "替换为随机生成的共享 token"
+}
+```
+
+MCP 服务和 Vite 插件按以下顺序解析 token：显式传入的 `token` 选项 → `WEBPILOT_TOKEN` 环境变量 → WebPilot 配置文件。可通过 `WEBPILOT_CONFIG` 环境变量指定其他配置文件路径。
 
 运行 Vite 示例：
 
@@ -37,7 +47,7 @@ npm run demo
 
 打开 Vite 地址（通常为 `http://localhost:5173`）。使用 OpenCode 时，它会自动启动 MCP 服务，不要再同时运行 `npm run dev`。
 
-在 OpenCode 中注册 MCP 服务时，将命令指向已安装包中的入口文件：
+如果当前机器已经在 OpenCode 全局配置中启用了 WebPilot MCP，则新项目无需重复注册 MCP 服务；MCP 与 Vite 插件会读取同一个 WebPilot 配置文件。如果要为项目单独注册 MCP，命令可指向项目里的安装包入口：
 
 ```json
 {
@@ -46,39 +56,40 @@ npm run demo
     "webpilot": {
       "type": "local",
       "command": ["node", "/项目绝对路径/node_modules/@ninebot/webpilot/dist/mcp/index.js"],
-      "enabled": true,
-      "environment": {
-        "PAGE_PROBE_TOKEN": "{env:PAGE_PROBE_TOKEN}"
-      }
+      "enabled": true
     }
   }
 }
 ```
 
-修改 OpenCode 配置后请重启 OpenCode。Vite 进程与 MCP 服务必须使用相同的 `PAGE_PROBE_TOKEN`。
+修改 OpenCode 配置后请重启 OpenCode。MCP 服务不是 OpenCode 专属的，任何支持 stdio MCP 的客户端都可以按相同命令启动。
 
-## 接入 Vite 项目
+## 接入其他 Vite 项目
 
-将构建生成的 tarball 安装为 Vite 项目的开发依赖：
+从 Ninebot npm registry 安装已发布版本：
 
 ```sh
-npm install --save-dev /tarball所在目录/ninebot-webpilot-0.1.0.tgz
+npm install --save-dev @ninebot/webpilot@0.0.2-beta.1 --registry=https://npm.ninebot.com
 ```
 
-如果使用本地源码目录，则运行 `npm install --save-dev /源码绝对路径/page-verify`。然后在 `vite.config.ts` 中添加插件：
+在 `vite.config.ts` 中直接添加插件即可，插件会自动读取 WebPilot 配置文件；如需覆盖，可显式传入 `token`：
 
 ```ts
 import { defineConfig } from "vite";
-import pageProbe from "@ninebot/webpilot/vite";
+import webPilot from "@ninebot/webpilot/vite";
 
 export default defineConfig({
-  plugins: [pageProbe()],
+  plugins: [webPilot()],
 });
 ```
 
-收集器优先使用 `8788` 端口。若端口已被占用，会继续尝试后续 20 个端口，之后再请求系统分配空闲端口。最终端口会写入发现文件（`$TMPDIR/webpilot/collector-<token-hash>.json`，权限为 `0600`），Vite 插件会自动读取。
+启动 Vite 开发服务器并在 MCP 客户端中打开该项目。WebPilot 只注入 Vite 开发服务器（`serve` 模式），页面连接后就可以使用 `page_observe`、`page_run` 等工具。
 
-可通过 MCP 进程的 `PAGE_PROBE_PORT` 或插件选项 `pageProbe({ port })` 指定首选端口；如果端口已占用，双方会采用发现文件中的端口。可通过 MCP 环境变量 `PAGE_PROBE_DISCOVERY_FILE` 或插件选项 `pageProbe({ discoveryFile })` 更改发现文件位置。默认允许 5173 和 4173 端口上的 Vite 页面连接。
+### 端口如何分配
+
+WebPilot 的 WebSocket 收集器默认优先使用 `8788`，**它不是固定端口**。如果被占用，MCP 服务会尝试后续 20 个端口，之后回退到系统分配的空闲端口。实际端口写入 `$TMPDIR/webpilot/collector-<token-hash>.json`（权限 `0600`）；Vite 插件根据共享 token 自动读取，所以通常不需要在项目里指定端口。
+
+Vite 自己的 HTTP 端口（通常是 `5173`）与 WebPilot 收集器端口相互独立。需要指定首选端口时，可同时配置 MCP 进程的 `PAGE_PROBE_PORT` 和插件的 `webPilot({ port })`；发生冲突时仍会通过发现文件协调实际端口。发现文件位置可通过 MCP 环境变量 `PAGE_PROBE_DISCOVERY_FILE` 或插件选项 `discoveryFile` 修改。
 
 ## MCP 使用流程
 
@@ -126,8 +137,8 @@ Console 支持 `log`、`info`、`warn`、`error`、`debug` 和 `trace`，默认�
 ```ts
 import type { PageProbeApi } from "@ninebot/webpilot/probe";
 
-const webPilot: PageProbeApi | undefined = window.__PAGE_PROBE__;
-webPilot?.track("checkout.total", total, { kind: "variable" });
+const getWebPilot = (): PageProbeApi | undefined => window.__PAGE_PROBE__;
+getWebPilot()?.track("checkout.total", total, { kind: "variable" });
 ```
 
 React 组件可以在值变化时通过 effect 上报：
@@ -136,9 +147,8 @@ React 组件可以在值变化时通过 effect 上报：
 import { useEffect } from "react";
 
 function Cart({ total }: { total: number }) {
-  const webPilot = window.__PAGE_PROBE__;
   useEffect(() => {
-    webPilot?.track("cart.total", total, {
+    window.__PAGE_PROBE__?.track("cart.total", total, {
       kind: "hook",
       component: "Cart",
     });

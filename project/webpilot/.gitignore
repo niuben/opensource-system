@@ -1,4 +1,5 @@
 node_modules/
 dist/
 .page-probe-token
+.env.local
 *.tgz

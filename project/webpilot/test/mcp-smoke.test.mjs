@@ -21,7 +21,7 @@ before(async () => {
   transport = new StdioClientTransport({
     command: process.execPath,
     args: ["dist/mcp/index.js"],
-    env: { ...process.env, PAGE_PROBE_TOKEN: token, PAGE_PROBE_PORT: String(port) },
+    env: { ...process.env, WEBPILOT_TOKEN: token, PAGE_PROBE_PORT: String(port) },
   });
   client = new Client({ name: "webpilot-smoke-test", version: "0.1.0" }, { capabilities: {} });
   await client.connect(transport);

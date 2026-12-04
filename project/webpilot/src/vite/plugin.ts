@@ -1,12 +1,13 @@
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
+import { missingTokenMessage, resolveToken } from "../shared/config.js";
 import { resolveCollectorPort } from "../shared/discovery.js";
 
 const virtualModuleId = "virtual:webpilot-client";
 const resolvedVirtualModuleId = `\0${virtualModuleId}`;
 const clientEntry = fileURLToPath(new URL("../probe/client.js", import.meta.url));
 
-export type PageProbeViteOptions = {
+export type WebPilotViteOptions = {
   wsUrl?: string;
   token?: string;
   port?: number;
@@ -15,9 +16,9 @@ export type PageProbeViteOptions = {
   enabled?: boolean;
 };
 
-export function pageProbe(options: PageProbeViteOptions = {}): Plugin {
+export function webPilot(options: WebPilotViteOptions = {}): Plugin {
   const enabled = options.enabled ?? true;
-  const token = options.token ?? process.env.PAGE_PROBE_TOKEN;
+  const token = resolveToken({ token: options.token });
   const host = options.host ?? "127.0.0.1";
 
   return {
@@ -25,7 +26,7 @@ export function pageProbe(options: PageProbeViteOptions = {}): Plugin {
     enforce: "pre",
     configResolved(config) {
       if (enabled && config.command === "serve" && !token) {
-        throw new Error("WebPilot: set PAGE_PROBE_TOKEN or pass { token } to the Vite plugin");
+        throw new Error(missingTokenMessage());
       }
     },
     resolveId(id) {
@@ -70,4 +71,4 @@ async function resolveWebSocketUrl(options: {
   return `ws://${options.host}:${port}`;
 }
 
-export default pageProbe;
+export default webPilot;

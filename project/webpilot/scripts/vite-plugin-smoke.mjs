@@ -3,8 +3,8 @@ import { resolve } from "node:path";
 import { createServer } from "vite";
 import { PageBridge } from "../dist/collector/bridge.js";
 
-process.env.PAGE_PROBE_TOKEN = "webpilot-vite-plugin-smoke-token";
-const bridge = await PageBridge.start({ token: process.env.PAGE_PROBE_TOKEN, port: 0 });
+process.env.WEBPILOT_TOKEN = "webpilot-vite-plugin-smoke-token";
+const bridge = await PageBridge.start({ token: process.env.WEBPILOT_TOKEN, port: 0 });
 
 const server = await createServer({
   configFile: resolve("examples/vite/vite.config.ts"),

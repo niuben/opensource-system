@@ -2,10 +2,11 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { PageBridge } from "../collector/bridge.js";
+import { missingTokenMessage, resolveToken } from "../shared/config.js";
 
-const token = process.env.PAGE_PROBE_TOKEN;
+const token = resolveToken();
 if (!token) {
-  process.stderr.write("WebPilot MCP: PAGE_PROBE_TOKEN must be set\n");
+  process.stderr.write(`${missingTokenMessage()}\n`);
   process.exit(1);
 }
 
