@@ -24,7 +24,7 @@ npm run build
 
 ```sh
 npm pack
-# ninebot-webpilot-0.0.2-beta.1.tgz
+# ninebot-webpilot-0.0.3-beta.1.tgz
 ```
 
 `PAGE_PROBE_*` 环境变量和 `__PAGE_PROBE__` 目前仍作为运行时接口名称保留。
@@ -69,7 +69,7 @@ npm run demo
 从 Ninebot npm registry 安装已发布版本：
 
 ```sh
-npm install --save-dev @ninebot/webpilot@0.0.2-beta.1 --registry=https://npm.ninebot.com
+npm install --save-dev @ninebot/webpilot@0.0.3-beta.1 --registry=https://npm.ninebot.com
 ```
 
 在 `vite.config.ts` 中直接添加插件即可，插件会自动读取 WebPilot 配置文件；如需覆盖，可显式传入 `token`：

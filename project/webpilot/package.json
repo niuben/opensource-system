@@ -1,6 +1,6 @@
 {
   "name": "@ninebot/webpilot",
-  "version": "0.0.2-beta.1",
+  "version": "0.0.3-beta.1",
   "type": "module",
   "description": "WebPilot — AI's local web verification copilot",
   "files": [
