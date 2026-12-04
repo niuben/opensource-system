@@ -7,6 +7,15 @@ export type ProbeExpectation = {
     | { op: "contains"; value: string };
 };
 
+export type ProbeCaptureConfig = {
+  consoleLevels: Array<"log" | "info" | "warn" | "error" | "debug" | "trace">;
+  network: {
+    enabled: boolean;
+    bodyPaths: string[];
+    maxBodyBytes: number;
+  };
+};
+
 export type ProbeCommand =
   | {
       type: "observe.snapshot";
@@ -22,6 +31,7 @@ export type ProbeCommand =
   | {
       type: "run.begin";
       expectations: ProbeExpectation[];
+      capture: ProbeCaptureConfig;
     }
   | {
       type: "run.end";
@@ -73,11 +83,20 @@ export type PageMessage =
           | "runtime.error"
           | "runtime.rejection"
           | "console.error"
+          | "console.log"
+          | "console.info"
+          | "console.warn"
+          | "console.debug"
+          | "console.trace"
+          | "network.response"
+          | "network.response.body"
           | "network.error"
-          | "resource.error";
+          | "resource.error"
+          | "probe.value";
         message: string;
         url?: string;
         stack?: string;
+        data?: Record<string, unknown>;
       };
     };
 

@@ -26,7 +26,7 @@ async function freePortPair() {
 }
 
 function tempDiscoveryFile() {
-  return join(mkdtempSync(join(tmpdir(), "page-probe-fallback-")), "collector.json");
+  return join(mkdtempSync(join(tmpdir(), "webpilot-fallback-")), "collector.json");
 }
 
 test("collector prefers the requested port when it is free", async () => {

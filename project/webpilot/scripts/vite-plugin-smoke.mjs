@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { createServer } from "vite";
 import { PageBridge } from "../dist/collector/bridge.js";
 
-process.env.PAGE_PROBE_TOKEN = "vite-plugin-smoke-token";
+process.env.PAGE_PROBE_TOKEN = "webpilot-vite-plugin-smoke-token";
 const bridge = await PageBridge.start({ token: process.env.PAGE_PROBE_TOKEN, port: 0 });
 
 const server = await createServer({
@@ -21,11 +21,15 @@ try {
 
   const html = await fetch(origin).then((response) => response.text());
   assert.match(html, /__PAGE_PROBE_CONFIG__/);
-  assert.match(html, /virtual:page-probe-client/);
+  assert.match(html, /virtual:webpilot-client/);
   assert.match(html, new RegExp(`ws://127\\.0\\.0\\.1:${bridge.port}"`));
   assert.ok(html.indexOf("__PAGE_PROBE_CONFIG__") < html.indexOf("/src/main.ts"));
 
-  const moduleResponse = await fetch(`${origin}/@id/__x00__virtual:page-probe-client`);
+  const appModuleResponse = await fetch(`${origin}/src/main.ts`);
+  assert.equal(appModuleResponse.status, 200);
+  assert.match(await appModuleResponse.text(), /pageProbe\?\.track/);
+
+  const moduleResponse = await fetch(`${origin}/@id/__x00__virtual:webpilot-client`);
   assert.equal(moduleResponse.status, 200);
   const moduleSource = await moduleResponse.text();
   assert.match(moduleSource, /probe\/client\.js/);

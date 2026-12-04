@@ -21,7 +21,7 @@ export type CollectorRecord = {
 export function discoveryFilePath(token: string, override?: string) {
   if (override) return override;
   const hash = createHash("sha256").update(token).digest("hex").slice(0, 16);
-  return join(tmpdir(), "page-probe", `collector-${hash}.json`);
+  return join(tmpdir(), "webpilot", `collector-${hash}.json`);
 }
 
 export function writeCollectorRecord(

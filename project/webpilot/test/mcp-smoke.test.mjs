@@ -5,13 +5,14 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import WebSocket from "ws";
 
-const token = "test-token-page-probe";
+const token = "test-token-webpilot";
 const port = 18_788;
 let client;
 let transport;
 let pageSocket;
 let currentRunId;
 let expectedCount;
+let receivedCapture;
 let epoch = 1;
 let eventSeq = 0;
 let count = "0";
@@ -22,7 +23,7 @@ before(async () => {
     args: ["dist/mcp/index.js"],
     env: { ...process.env, PAGE_PROBE_TOKEN: token, PAGE_PROBE_PORT: String(port) },
   });
-  client = new Client({ name: "page-probe-smoke-test", version: "0.1.0" }, { capabilities: {} });
+  client = new Client({ name: "webpilot-smoke-test", version: "0.1.0" }, { capabilities: {} });
   await client.connect(transport);
 
   pageSocket = new WebSocket(`ws://127.0.0.1:${port}`, {
@@ -40,6 +41,7 @@ before(async () => {
       case "run.begin":
         currentRunId = message.runId;
         expectedCount = message.command.expectations[0]?.condition.value;
+        receivedCapture = message.command.capture;
         result = { ok: true, epoch };
         break;
       case "act.click":
@@ -118,6 +120,10 @@ test("MCP tools relay commands, assertions, page events, and verdicts", async ()
     },
   }));
   assert.equal(begun.ok, true);
+  assert.deepEqual(receivedCapture, {
+    consoleLevels: ["warn", "error"],
+    network: { enabled: true, bodyPaths: [], maxBodyBytes: 4096 },
+  });
   currentRunId = begun.runId;
 
   const acted = toolData(await client.callTool({
@@ -142,6 +148,30 @@ test("MCP tools relay commands, assertions, page events, and verdicts", async ()
     },
   }));
   assert.equal(assertion.ok, true);
+  pageSocket.send(JSON.stringify({
+    type: "event",
+    pageId: "smoke-tab",
+    runId: begun.runId,
+    epoch,
+    seq: ++eventSeq,
+    at: Date.now(),
+    event: { type: "console.log", message: "Expected diagnostic output" },
+  }));
+  pageSocket.send(JSON.stringify({
+    type: "event",
+    pageId: "smoke-tab",
+    runId: begun.runId,
+    epoch,
+    seq: ++eventSeq,
+    at: Date.now(),
+    event: {
+      type: "network.response",
+      message: "GET /api/orders → 200",
+      url: "http://localhost:5173/api/orders",
+      data: { method: "GET", status: 200 },
+    },
+  }));
+  await new Promise((resolve) => setTimeout(resolve, 20));
 
   const pass = toolData(await client.callTool({
     name: "page_run",
@@ -162,8 +192,16 @@ test("MCP tools relay commands, assertions, page events, and verdicts", async ()
         property: "text",
         condition: { op: "equals", value: "2" },
       }],
+      capture: {
+        consoleLevels: ["log", "warn"],
+        network: { enabled: true, bodyPaths: ["/api/orders"], maxBodyBytes: 2048 },
+      },
     },
   }));
+  assert.deepEqual(receivedCapture, {
+    consoleLevels: ["log", "warn"],
+    network: { enabled: true, bodyPaths: ["/api/orders"], maxBodyBytes: 2048 },
+  });
   currentRunId = nextRun.runId;
   const secondAct = toolData(await client.callTool({
     name: "page_act",
@@ -193,6 +231,46 @@ test("MCP tools relay commands, assertions, page events, and verdicts", async ()
     epoch,
     seq: ++eventSeq,
     at: Date.now(),
+    event: {
+      type: "console.log",
+      message: "tracked diagnostic",
+      data: { args: ["sample"] },
+    },
+  }));
+  pageSocket.send(JSON.stringify({
+    type: "event",
+    pageId: "smoke-tab",
+    runId: currentRunId,
+    epoch,
+    seq: ++eventSeq,
+    at: Date.now(),
+    event: {
+      type: "network.response.body",
+      message: "Captured response body",
+      url: "http://localhost:5173/api/orders",
+      data: { body: { total: 2 } },
+    },
+  }));
+  pageSocket.send(JSON.stringify({
+    type: "event",
+    pageId: "smoke-tab",
+    runId: currentRunId,
+    epoch,
+    seq: ++eventSeq,
+    at: Date.now(),
+    event: {
+      type: "probe.value",
+      message: "Tracked hook: cart.total",
+      data: { name: "cart.total", kind: "hook", value: 2 },
+    },
+  }));
+  pageSocket.send(JSON.stringify({
+    type: "event",
+    pageId: "smoke-tab",
+    runId: currentRunId,
+    epoch,
+    seq: ++eventSeq,
+    at: Date.now(),
     event: { type: "runtime.error", message: "Injected smoke-test error" },
   }));
   await new Promise((resolve) => setTimeout(resolve, 20));
@@ -201,6 +279,14 @@ test("MCP tools relay commands, assertions, page events, and verdicts", async ()
     arguments: { pageId: "smoke-tab", afterSeq: 0 },
   }));
   assert.equal(observed.events.at(-1).event.message, "Injected smoke-test error");
+  assert.deepEqual(
+    observed.events.find((event) => event.event.type === "network.response.body").event.data.body,
+    { total: 2 },
+  );
+  assert.equal(
+    observed.events.find((event) => event.event.type === "probe.value").event.data.name,
+    "cart.total",
+  );
 
   const fail = toolData(await client.callTool({
     name: "page_run",

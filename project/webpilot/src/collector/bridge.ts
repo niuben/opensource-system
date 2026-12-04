@@ -7,7 +7,7 @@ import {
   removeCollectorRecord,
   writeCollectorRecord,
 } from "../shared/discovery.js";
-import type { ProbeExpectation } from "../shared/protocol.js";
+import type { ProbeCaptureConfig, ProbeExpectation } from "../shared/protocol.js";
 import { RunExecutor } from "../run/executor.js";
 import { createRunStore, type RunTransport } from "../run/transport.js";
 import type { RunState } from "../run/state.js";
@@ -87,7 +87,7 @@ export class PageBridge {
     });
 
     this.httpServer = createServer();
-    this.server = new WebSocketServer({ server: this.httpServer });
+    this.server = new WebSocketServer({ server: this.httpServer, maxPayload: 64 * 1024 });
     this.server.on("connection", (ws, request) =>
       handleConnection(this.state, presence, ws, request));
   }
@@ -143,7 +143,7 @@ export class PageBridge {
 
     throw lastError instanceof Error
       ? lastError
-      : new Error("page-probe: could not bind a collector port");
+      : new Error("WebPilot: could not bind a collector port");
   }
 
   private listen(port: number) {
@@ -197,6 +197,7 @@ export class PageBridge {
     quietMs: number;
     plannedSteps: Array<{ stepId: string; description: string }>;
     expects: ProbeExpectation[];
+    capture: ProbeCaptureConfig;
   }) {
     const page = this.state.pages.get(args.pageId);
     if (!page) return { ok: false, reason: "page_disconnected" };
@@ -209,6 +210,7 @@ export class PageBridge {
       quietMs: args.quietMs,
       plannedSteps: args.plannedSteps,
       expects: args.expects,
+      capture: args.capture,
     });
   }
 

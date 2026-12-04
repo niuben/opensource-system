@@ -5,7 +5,7 @@ import { PageBridge } from "../collector/bridge.js";
 
 const token = process.env.PAGE_PROBE_TOKEN;
 if (!token) {
-  process.stderr.write("page-probe MCP: PAGE_PROBE_TOKEN must be set\n");
+  process.stderr.write("WebPilot MCP: PAGE_PROBE_TOKEN must be set\n");
   process.exit(1);
 }
 
@@ -15,7 +15,7 @@ const bridge = await PageBridge.start({
   discoveryFile: process.env.PAGE_PROBE_DISCOVERY_FILE,
 });
 
-const server = new McpServer({ name: "page-probe", version: "0.1.0" });
+const server = new McpServer({ name: "webpilot", version: "0.1.0" });
 
 function result(data: unknown) {
   return {
@@ -37,7 +37,7 @@ function errorResult(error: unknown) {
 server.registerTool(
   "page_observe",
   {
-    description: "List connected pages, or read a page snapshot and new runtime events.",
+    description: "列出已连接的页面，或查看指定页面的快照和运行时事件。可用 afterSeq 增量获取事件，用 waitMs 等待新事件。",
     inputSchema: {
       pageId: z.string().optional(),
       afterSeq: z.number().int().nonnegative().optional(),
@@ -56,7 +56,7 @@ server.registerTool(
 server.registerTool(
   "page_act",
   {
-    description: "Send a supported action to one connected page and return its result.",
+    description: "在进行中的验证运行里，按 data-testid 点击唯一且可见的页面元素。stepId 必须已登记在运行计划中；目前仅支持 click 操作。",
     inputSchema: {
       pageId: z.string(),
       runId: z.string(),
@@ -81,7 +81,7 @@ server.registerTool(
 server.registerTool(
   "page_expect",
   {
-    description: "Evaluate an expectation registered when the run began.",
+    description: "在进行中的验证运行里，检查已预先登记的断言。断言针对 data-testid 元素，支持检查文本或可见性；断言需在运行开始时登记。",
     inputSchema: {
       pageId: z.string(),
       runId: z.string(),
@@ -101,7 +101,7 @@ server.registerTool(
 server.registerTool(
   "page_run",
   {
-    description: "Begin a run with planned steps and registered expectations, or finalize it.",
+    description: "开始或结束一次页面验证运行。开始时必须提供计划步骤和预先登记的文本/可见性断言，也可配置控制台与网络采集；结束时返回 pass、fail 或 inconclusive 结论及验证证据。",
     inputSchema: {
       action: z.enum(["begin", "end"]),
       pageId: z.string(),
@@ -120,6 +120,14 @@ server.registerTool(
           z.object({ op: z.literal("contains"), value: z.string().max(500) }),
         ]),
       })).max(10).optional(),
+      capture: z.object({
+        consoleLevels: z.array(z.enum(["log", "info", "warn", "error", "debug", "trace"])).max(6).optional(),
+        network: z.object({
+          enabled: z.boolean().optional(),
+          bodyPaths: z.array(z.string().min(1).max(200)).max(20).optional(),
+          maxBodyBytes: z.number().int().min(0).max(8_192).optional(),
+        }).optional(),
+      }).optional(),
     },
   },
   async (args) => {
@@ -130,6 +138,14 @@ server.registerTool(
           quietMs: args.quietMs ?? 800,
           plannedSteps: args.plannedSteps ?? [],
           expects: args.expects ?? [],
+          capture: {
+            consoleLevels: args.capture?.consoleLevels ?? ["warn", "error"],
+            network: {
+              enabled: args.capture?.network?.enabled ?? true,
+              bodyPaths: args.capture?.network?.bodyPaths ?? [],
+              maxBodyBytes: args.capture?.network?.maxBodyBytes ?? 4_096,
+            },
+          },
         }));
       }
       if (!args.runId) return result({ ok: false, reason: "missing_run_id" });
@@ -143,7 +159,7 @@ server.registerTool(
 const transport = new StdioServerTransport();
 await server.connect(transport);
 process.stderr.write(
-  `page-probe MCP server ready; WebSocket listening on 127.0.0.1:${bridge.port}\n`,
+  `WebPilot MCP server ready; WebSocket listening on 127.0.0.1:${bridge.port}\n`,
 );
 
 async function shutdown() {

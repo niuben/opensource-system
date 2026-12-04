@@ -9,7 +9,7 @@ import {
 } from "./state.js";
 import type { RunStore, RunTransport } from "./transport.js";
 import { buildVerdict } from "./verdict.js";
-import type { PageMessage, ProbeExpectation } from "../shared/protocol.js";
+import type { PageMessage, ProbeCaptureConfig, ProbeExpectation } from "../shared/protocol.js";
 
 export type RunnerDeps = {
   store: RunStore;
@@ -46,6 +46,7 @@ export class RunExecutor {
     quietMs: number;
     plannedSteps: Array<{ stepId: string; description: string }>;
     expects: ProbeExpectation[];
+    capture: ProbeCaptureConfig;
   }) {
     const run = createRunState({
       runId: args.runId,
@@ -61,6 +62,7 @@ export class RunExecutor {
     const result = await this.deps.transport.send(run.runId, {
       type: "run.begin",
       expectations: args.expects,
+      capture: args.capture,
     });
     if (!isOk(result)) {
       this.deps.store.delete(run.runId);
@@ -114,6 +116,7 @@ export class RunExecutor {
   }
 
   async end(run: RunState) {
+    await this.deps.transport.send(run.runId, { type: "run.end" }).catch(() => undefined);
     await new Promise((resolve) => setTimeout(resolve, run.quietMs));
     const events = collectRunEvents(this.deps.eventsFor(run.pageId), run);
     const overflowed = this.deps.overflowed(run.pageId);
@@ -138,7 +141,6 @@ export class RunExecutor {
     });
 
     this.deps.store.delete(run.runId);
-    void this.deps.transport.send(run.runId, { type: "run.end" }).catch(() => undefined);
 
     return {
       runId: run.runId,

@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 import { resolveCollectorPort } from "../shared/discovery.js";
 
-const virtualModuleId = "virtual:page-probe-client";
+const virtualModuleId = "virtual:webpilot-client";
 const resolvedVirtualModuleId = `\0${virtualModuleId}`;
 const clientEntry = fileURLToPath(new URL("../probe/client.js", import.meta.url));
 
@@ -21,11 +21,11 @@ export function pageProbe(options: PageProbeViteOptions = {}): Plugin {
   const host = options.host ?? "127.0.0.1";
 
   return {
-    name: "page-probe",
+    name: "webpilot",
     enforce: "pre",
     configResolved(config) {
       if (enabled && config.command === "serve" && !token) {
-        throw new Error("page-probe: set PAGE_PROBE_TOKEN or pass { token } to the Vite plugin");
+        throw new Error("WebPilot: set PAGE_PROBE_TOKEN or pass { token } to the Vite plugin");
       }
     },
     resolveId(id) {
@@ -51,7 +51,7 @@ export function pageProbe(options: PageProbeViteOptions = {}): Plugin {
             wsUrl: ${JSON.stringify(wsUrl)},
             token: ${JSON.stringify(token ?? "")}
           };
-          await import("/@id/__x00__virtual:page-probe-client");
+          await import("/@id/__x00__virtual:webpilot-client");
         `,
         injectTo: "head-prepend",
       }];

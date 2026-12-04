@@ -14,6 +14,13 @@ export function buildVerdict(input: {
   const failedAssertions = run.assertions.filter((assertion) => assertion.ok !== true);
   const evaluatedIds = new Set(run.assertions.map((assertion) => assertion.expectId));
   const missingExpectations = [...run.expectations.keys()].filter((id) => !evaluatedIds.has(id));
+  const hasRuntimeErrors = events.some((event) => [
+    "runtime.error",
+    "runtime.rejection",
+    "console.error",
+    "network.error",
+    "resource.error",
+  ].includes(event.event.type));
 
   let verdict: "pass" | "fail" | "inconclusive";
   const reasons: string[] = [];
@@ -35,7 +42,7 @@ export function buildVerdict(input: {
   } else {
     if (missingSteps.length > 0) reasons.push("path_incomplete");
     if (failedAssertions.length > 0) reasons.push("assertion_failed");
-    if (events.length > 0) reasons.push("runtime_error");
+    if (hasRuntimeErrors) reasons.push("runtime_error");
     verdict = reasons.length > 0 ? "fail" : "pass";
   }
 

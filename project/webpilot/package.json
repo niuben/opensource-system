@@ -1,0 +1,41 @@
+{
+  "name": "@ninebot/webpilot",
+  "version": "0.0.2-beta.1",
+  "type": "module",
+  "description": "WebPilot — AI's local web verification copilot",
+  "files": [
+    "dist/**",
+    "README.md"
+  ],
+  "author": "Timmy",
+  "exports": {
+    "./vite": {
+      "types": "./dist/vite/plugin.d.ts",
+      "import": "./dist/vite/plugin.js"
+    },
+    "./probe": {
+      "types": "./dist/probe/client.d.ts",
+      "import": "./dist/probe/client.js"
+    }
+  },
+  "scripts": {
+    "build": "npm run clean && tsc -p tsconfig.json",
+    "clean": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true })\"",
+    "dev": "tsx src/mcp/index.ts",
+    "demo": "vite --config examples/vite/vite.config.ts examples/vite",
+    "test": "npm run build && node --test test/*.test.mjs && node scripts/vite-plugin-smoke.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "ws": "^8.18.2",
+    "zod": "^3.25.67"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.30",
+    "@types/ws": "^8.18.1",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
+  }
+}

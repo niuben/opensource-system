@@ -15,6 +15,9 @@ import {
 } from "./session.js";
 import { EVENT_LIMIT, type PagePresence } from "./types.js";
 
+const OBSERVE_EVENT_LIMIT = 50;
+const OBSERVE_BYTE_LIMIT = 64 * 1024;
+
 export function handleConnection(
   state: BridgeState,
   presence: PagePresence,
@@ -130,10 +133,18 @@ export async function observe(
 
   const snapshotResult = await sendCommand(state, page, "", { type: "observe.snapshot" });
   const allEvents = state.eventQueues.get(args.pageId) ?? [];
-  const events = allEvents.filter(
+  const availableEvents = allEvents.filter(
     (event): event is Extract<PageMessage, { type: "event" }> =>
       event.type === "event" && event.seq > (args.afterSeq ?? 0),
   );
+  const events: typeof availableEvents = [];
+  let eventBytes = 0;
+  for (const event of availableEvents) {
+    const bytes = new TextEncoder().encode(JSON.stringify(event)).byteLength;
+    if (events.length >= OBSERVE_EVENT_LIMIT || (events.length > 0 && eventBytes + bytes > OBSERVE_BYTE_LIMIT)) break;
+    events.push(event);
+    eventBytes += bytes;
+  }
 
   return {
     kind: "observation",
@@ -142,6 +153,7 @@ export async function observe(
     snapshot: snapshotResult,
     events,
     nextSeq: events.at(-1)?.seq ?? args.afterSeq ?? 0,
+    truncated: events.length < availableEvents.length,
     overflowed: state.overflowedPages.has(args.pageId),
   };
 }
