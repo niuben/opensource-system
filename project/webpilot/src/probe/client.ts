@@ -4,6 +4,7 @@ import type {
   PageMessage,
   ProbeCaptureConfig,
   ProbeExpectation,
+  ProbeLocator,
 } from "../shared/protocol.js";
 
 type ProbeConfig = {
@@ -156,7 +157,7 @@ function install(probeConfig: ProbeConfig) {
             result = { ok: true, snapshot: collectSnapshot() };
             break;
           case "act.click":
-            result = await click(command.command.testId);
+            result = await click(command.command.target);
             break;
           case "assert.expect":
             result = evaluateExpectation(command.command.expectId, expectations);
@@ -567,8 +568,8 @@ function collectSnapshot() {
         element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement;
       return {
         tag: element.tagName.toLowerCase(),
-        role: element.getAttribute("role"),
-        name: element.getAttribute("aria-label") || element.textContent?.trim().slice(0, 200) || "",
+        role: elementRole(element) || null,
+        name: accessibleName(element).slice(0, 200),
         testId: element.getAttribute("data-testid"),
         value: input ? "<redacted>" : undefined,
         visible: true,
@@ -594,8 +595,8 @@ function collectSnapshot() {
   return { url: location.href, title: document.title, readyState: document.readyState, elements: [], truncated: true };
 }
 
-async function click(testId: string) {
-  const matches = findByTestId(testId);
+async function click(target: ProbeLocator) {
+  const matches = findByLocator(target);
   if (matches.length === 0) return { ok: false, reason: "not_found", candidates: [] };
   if (matches.length > 1) {
     return {
@@ -615,7 +616,7 @@ async function click(testId: string) {
   (element as HTMLElement).click();
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
   await new Promise<void>((resolve) => setTimeout(resolve, 50));
-  const afterElement = findByTestId(testId)[0];
+  const afterElement = findByLocator(target)[0];
   const after = afterElement ? readElement(afterElement) : null;
   return { ok: true, before, after, changed: JSON.stringify(before) !== JSON.stringify(after) };
 }
@@ -623,7 +624,7 @@ async function click(testId: string) {
 function evaluateExpectation(expectId: string, expectations: Map<string, ProbeExpectation>) {
   const expectation = expectations.get(expectId);
   if (!expectation) return { ok: false, reason: "expect_not_registered", expectId };
-  const matches = findByTestId(expectation.testId);
+  const matches = findByLocator(expectation.target);
   if (matches.length !== 1) {
     return {
       ok: false,
@@ -645,9 +646,167 @@ function evaluateExpectation(expectId: string, expectations: Map<string, ProbeEx
   return { ok, expectId, expected: condition, actual };
 }
 
-function findByTestId(testId: string) {
-  return [...document.querySelectorAll("[data-testid]")]
-    .filter((element) => element.getAttribute("data-testid") === testId);
+function findByLocator(locator: ProbeLocator) {
+  if (locator.by === "testId") {
+    return [...document.querySelectorAll("[data-testid]")]
+      .filter((element) => element.getAttribute("data-testid") === locator.testId);
+  }
+
+  const wantedRole = normalizeToken(locator.role);
+  const wantedName = locator.name === undefined ? undefined : normalizeText(locator.name);
+  const exact = locator.exact ?? false;
+
+  return [...(document.body?.querySelectorAll("*") ?? [])].filter((element) => {
+    if (normalizeToken(elementRole(element)) !== wantedRole) return false;
+    if (wantedName === undefined) return true;
+    const name = normalizeText(accessibleName(element));
+    return exact ? name === wantedName : name.includes(wantedName);
+  });
+}
+
+function normalizeToken(value: string) {
+  return value.trim().toLowerCase();
+}
+
+function normalizeText(value: string) {
+  return value.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function accessibleName(element: Element) {
+  const labelledBy = element.getAttribute("aria-labelledby");
+  if (labelledBy) {
+    const text = labelledBy
+      .split(/\s+/)
+      .map((id) => document.getElementById(id)?.textContent?.trim() ?? "")
+      .filter(Boolean)
+      .join(" ");
+    if (text) return text;
+  }
+
+  const ariaLabel = element.getAttribute("aria-label");
+  if (ariaLabel?.trim()) return ariaLabel.trim();
+
+  if (element instanceof HTMLInputElement) {
+    const label = labelsText(element);
+    if (label) return label;
+    if (["button", "submit", "reset"].includes(element.type) && element.value) {
+      return element.value;
+    }
+    const placeholder = element.getAttribute("placeholder");
+    if (placeholder?.trim()) return placeholder.trim();
+  }
+
+  if (element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement) {
+    const label = labelsText(element);
+    if (label) return label;
+  }
+
+  if (element instanceof HTMLImageElement && element.alt?.trim()) return element.alt.trim();
+
+  const text = element.textContent?.trim();
+  if (text) return text;
+  return element.getAttribute("title")?.trim() ?? "";
+}
+
+function labelsText(element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement) {
+  if (!element.labels?.length) return "";
+  return [...element.labels]
+    .map((label) => label.textContent?.trim() ?? "")
+    .filter(Boolean)
+    .join(" ");
+}
+
+function elementRole(element: Element): string {
+  const explicit = element.getAttribute("role");
+  if (explicit) return explicit.trim().split(/\s+/)[0] ?? "";
+
+  const tag = element.tagName.toLowerCase();
+  switch (tag) {
+    case "button":
+      return "button";
+    case "a":
+    case "area":
+      return element.hasAttribute("href") ? "link" : "";
+    case "input": {
+      switch ((element as HTMLInputElement).type) {
+        case "button":
+        case "submit":
+        case "reset":
+        case "image":
+          return "button";
+        case "checkbox":
+          return "checkbox";
+        case "radio":
+          return "radio";
+        case "range":
+          return "slider";
+        case "number":
+          return "spinbutton";
+        case "search":
+          return "searchbox";
+        default:
+          return "textbox";
+      }
+    }
+    case "select": {
+      const select = element as HTMLSelectElement;
+      return select.multiple || select.size > 1 ? "listbox" : "combobox";
+    }
+    case "textarea":
+      return "textbox";
+    case "img":
+      return element.getAttribute("alt") ? "img" : "";
+    case "h1":
+    case "h2":
+    case "h3":
+    case "h4":
+    case "h5":
+    case "h6":
+      return "heading";
+    case "ul":
+    case "ol":
+      return "list";
+    case "li":
+      return "listitem";
+    case "table":
+      return "table";
+    case "tr":
+      return "row";
+    case "td":
+      return "cell";
+    case "th":
+      return "columnheader";
+    case "nav":
+      return "navigation";
+    case "main":
+      return "main";
+    case "header":
+      return "banner";
+    case "footer":
+      return "contentinfo";
+    case "aside":
+      return "complementary";
+    case "section":
+      return accessibleName(element) ? "region" : "";
+    case "form":
+      return accessibleName(element) ? "form" : "";
+    case "dialog":
+      return "dialog";
+    case "summary":
+      return "button";
+    case "details":
+      return "group";
+    case "option":
+      return "option";
+    case "progress":
+      return "progressbar";
+    case "meter":
+      return "meter";
+    case "menu":
+      return "menu";
+    default:
+      return "";
+  }
 }
 
 function isVisible(element: Element) {

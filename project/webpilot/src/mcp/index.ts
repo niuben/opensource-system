@@ -3,6 +3,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { PageBridge } from "../collector/bridge.js";
 import { missingTokenMessage, resolveToken } from "../shared/config.js";
+import type { ProbeExpectation } from "../shared/protocol.js";
 
 const token = resolveToken();
 if (!token) {
@@ -35,6 +36,49 @@ function errorResult(error: unknown) {
   };
 }
 
+const locatorSchema = z.union([
+  z.object({
+    by: z.literal("role"),
+    role: z.string().min(1).max(100),
+    name: z.string().max(200).optional(),
+    exact: z.boolean().optional(),
+  }),
+  z.object({
+    by: z.literal("testId"),
+    testId: z.string().min(1).max(200),
+  }),
+]);
+
+const conditionSchema = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("equals"), value: z.union([z.string().max(500), z.boolean()]) }),
+  z.object({ op: z.literal("contains"), value: z.string().max(500) }),
+]);
+
+const expectationSchema = z.union([
+  z.object({
+    expectId: z.string().min(1).max(100),
+    target: locatorSchema,
+    property: z.enum(["text", "visible"]),
+    condition: conditionSchema,
+  }),
+  z.object({
+    expectId: z.string().min(1).max(100),
+    testId: z.string().min(1).max(200),
+    property: z.enum(["text", "visible"]),
+    condition: conditionSchema,
+  }),
+]);
+
+function normalizeExpectation(input: z.infer<typeof expectationSchema>): ProbeExpectation {
+  if ("target" in input) return input;
+  return {
+    expectId: input.expectId,
+    target: { by: "testId", testId: input.testId },
+    property: input.property,
+    condition: input.condition,
+  };
+}
+
 server.registerTool(
   "page_observe",
   {
@@ -57,22 +101,38 @@ server.registerTool(
 server.registerTool(
   "page_act",
   {
-    description: "在进行中的验证运行里，按 data-testid 点击唯一且可见的页面元素。stepId 必须已登记在运行计划中；目前仅支持 click 操作。",
+    description: "在进行中的验证运行里，按无障碍角色和名称（role + name）或 data-testid 点击唯一且可见的页面元素。stepId 必须已登记在运行计划中；目前仅支持 click 操作。",
     inputSchema: {
       pageId: z.string(),
       runId: z.string(),
       epoch: z.number().int(),
       opId: z.string().optional(),
       stepId: z.string(),
-      action: z.object({
-        type: z.literal("click"),
-        testId: z.string(),
-      }),
+      action: z.union([
+        z.object({
+          type: z.literal("click"),
+          target: locatorSchema,
+        }),
+        z.object({
+          type: z.literal("click"),
+          testId: z.string().min(1).max(200),
+        }),
+      ]),
     },
   },
   async (args) => {
     try {
-      return result(await bridge.act({ ...args, opId: args.opId ?? crypto.randomUUID() }));
+      const target = "target" in args.action
+        ? args.action.target
+        : { by: "testId" as const, testId: args.action.testId };
+      return result(await bridge.act({
+        pageId: args.pageId,
+        runId: args.runId,
+        epoch: args.epoch,
+        stepId: args.stepId,
+        opId: args.opId ?? crypto.randomUUID(),
+        action: { type: "click", target },
+      }));
     } catch (error) {
       return errorResult(error);
     }
@@ -82,7 +142,7 @@ server.registerTool(
 server.registerTool(
   "page_expect",
   {
-    description: "在进行中的验证运行里，检查已预先登记的断言。断言针对 data-testid 元素，支持检查文本或可见性；断言需在运行开始时登记。",
+    description: "在进行中的验证运行里，检查已预先登记的断言。断言按 role + name 或 data-testid 定位元素，支持检查文本或可见性；断言需在运行开始时登记。",
     inputSchema: {
       pageId: z.string(),
       runId: z.string(),
@@ -112,15 +172,7 @@ server.registerTool(
         stepId: z.string().min(1).max(100),
         description: z.string().max(200),
       })).max(50).optional(),
-      expects: z.array(z.object({
-        expectId: z.string().min(1).max(100),
-        testId: z.string().min(1).max(200),
-        property: z.enum(["text", "visible"]),
-        condition: z.discriminatedUnion("op", [
-          z.object({ op: z.literal("equals"), value: z.union([z.string().max(500), z.boolean()]) }),
-          z.object({ op: z.literal("contains"), value: z.string().max(500) }),
-        ]),
-      })).max(10).optional(),
+      expects: z.array(expectationSchema).max(10).optional(),
       capture: z.object({
         consoleLevels: z.array(z.enum(["log", "info", "warn", "error", "debug", "trace"])).max(6).optional(),
         network: z.object({
@@ -138,7 +190,7 @@ server.registerTool(
           pageId: args.pageId,
           quietMs: args.quietMs ?? 800,
           plannedSteps: args.plannedSteps ?? [],
-          expects: args.expects ?? [],
+          expects: (args.expects ?? []).map(normalizeExpectation),
           capture: {
             consoleLevels: args.capture?.consoleLevels ?? ["warn", "error"],
             network: {

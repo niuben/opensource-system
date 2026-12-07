@@ -9,7 +9,7 @@ import {
 } from "./state.js";
 import type { RunStore, RunTransport } from "./transport.js";
 import { buildVerdict } from "./verdict.js";
-import type { PageMessage, ProbeCaptureConfig, ProbeExpectation } from "../shared/protocol.js";
+import type { PageMessage, ProbeCaptureConfig, ProbeExpectation, ProbeLocator } from "../shared/protocol.js";
 
 export type RunnerDeps = {
   store: RunStore;
@@ -75,7 +75,7 @@ export class RunExecutor {
     epoch: number;
     opId: string;
     stepId: string;
-    action: { type: "click"; testId: string };
+    action: { type: "click"; target: ProbeLocator };
   }) {
     if (this.deps.epochOf(run.pageId) !== input.epoch) {
       return { ok: false as const, reason: "stale_handle" };
@@ -86,7 +86,7 @@ export class RunExecutor {
     try {
       const result = await this.deps.transport.send(run.runId, {
         type: "act.click",
-        testId: input.action.testId,
+        target: input.action.target,
       }, input.opId);
       if (isOk(result)) markExecuted(run, input.stepId);
       recordAssertion(run, result);

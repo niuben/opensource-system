@@ -13,6 +13,8 @@ let pageSocket;
 let currentRunId;
 let expectedCount;
 let receivedCapture;
+let receivedTarget;
+let receivedExpectTarget;
 let epoch = 1;
 let eventSeq = 0;
 let count = "0";
@@ -41,10 +43,12 @@ before(async () => {
       case "run.begin":
         currentRunId = message.runId;
         expectedCount = message.command.expectations[0]?.condition.value;
+        receivedExpectTarget = message.command.expectations[0]?.target;
         receivedCapture = message.command.capture;
         result = { ok: true, epoch };
         break;
       case "act.click":
+        receivedTarget = message.command.target;
         count = String(Number(count) + 1);
         result = { ok: true, before: "0", after: count, changed: true };
         break;
@@ -113,13 +117,14 @@ test("MCP tools relay commands, assertions, page events, and verdicts", async ()
       plannedSteps: [{ stepId: "increment", description: "Increment count" }],
       expects: [{
         expectId: "count-is-one",
-        testId: "count",
+        target: { by: "role", role: "status", name: "count" },
         property: "text",
         condition: { op: "equals", value: "1" },
       }],
     },
   }));
   assert.equal(begun.ok, true);
+  assert.deepEqual(receivedExpectTarget, { by: "role", role: "status", name: "count" });
   assert.deepEqual(receivedCapture, {
     consoleLevels: ["warn", "error"],
     network: { enabled: true, bodyPaths: [], maxBodyBytes: 4096 },
@@ -133,10 +138,11 @@ test("MCP tools relay commands, assertions, page events, and verdicts", async ()
       runId: begun.runId,
       epoch,
       stepId: "increment",
-      action: { type: "click", testId: "increment" },
+      action: { type: "click", target: { by: "role", role: "button", name: "Increment" } },
     },
   }));
   assert.equal(acted.ok, true);
+  assert.deepEqual(receivedTarget, { by: "role", role: "button", name: "Increment" });
 
   const assertion = toolData(await client.callTool({
     name: "page_expect",
@@ -214,6 +220,7 @@ test("MCP tools relay commands, assertions, page events, and verdicts", async ()
     },
   }));
   assert.equal(secondAct.ok, true);
+  assert.deepEqual(receivedTarget, { by: "testId", testId: "increment" });
   const secondAssertion = toolData(await client.callTool({
     name: "page_expect",
     arguments: {

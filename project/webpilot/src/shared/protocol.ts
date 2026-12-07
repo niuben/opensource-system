@@ -1,6 +1,18 @@
+export type ProbeLocator =
+  | {
+      by: "role";
+      role: string;
+      name?: string;
+      exact?: boolean;
+    }
+  | {
+      by: "testId";
+      testId: string;
+    };
+
 export type ProbeExpectation = {
   expectId: string;
-  testId: string;
+  target: ProbeLocator;
   property: "text" | "visible";
   condition:
     | { op: "equals"; value: string | boolean }
@@ -22,7 +34,7 @@ export type ProbeCommand =
     }
   | {
       type: "act.click";
-      testId: string;
+      target: ProbeLocator;
     }
   | {
       type: "assert.expect";

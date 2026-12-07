@@ -10,7 +10,7 @@ WebPilot 是连接 AI 编码助手和本地 Vite 网页的 MCP 工具。AI 提�
 - 在 `127.0.0.1` 启动本地 WebSocket 收集器，支持端口冲突回退和端口发现。
 - Vite 开发服务器插件会在应用模块之前注入浏览器探针。
 - 上报 JavaScript 错误、未处理的 Promise rejection、Console 数据、网络响应及失败资源等页面事件。
-- 支持点击 `data-testid` 元素、收集语义化页面快照、执行预先注册的文本/可见性断言，并输出三态测试结论。
+- 支持按无障碍 `role` + `name`（兼容 `data-testid`）点击元素、收集语义化页面快照、执行预先注册的文本/可见性断言，并输出三态测试结论。
 - 页面快照中的输入框值会脱敏。
 
 ## 构建
@@ -24,7 +24,7 @@ npm run build
 
 ```sh
 npm pack
-# ninebot-webpilot-0.0.3-beta.1.tgz
+# ninebot-webpilot-0.0.5-beta.1.tgz
 ```
 
 `PAGE_PROBE_*` 环境变量和 `__PAGE_PROBE__` 目前仍作为运行时接口名称保留。
@@ -69,7 +69,7 @@ npm run demo
 从 Ninebot npm registry 安装已发布版本：
 
 ```sh
-npm install --save-dev @ninebot/webpilot@0.0.3-beta.1 --registry=https://npm.ninebot.com
+npm install --save-dev @ninebot/webpilot@0.0.5-beta.1 --registry=https://npm.ninebot.com
 ```
 
 在 `vite.config.ts` 中直接添加插件即可，插件会自动读取 WebPilot 配置文件；如需覆盖，可显式传入 `token`：
@@ -95,17 +95,28 @@ Vite 自己的 HTTP 端口（通常是 `5173`）与 WebPilot 收集器端口相�
 
 1. 不传 `pageId` 调用 `page_observe`，列出当前连接的页面。
 2. 使用 `action: "begin"` 调用 `page_run`，传入 `pageId`、`plannedSteps` 和 `expects`。
-3. 对每个计划步骤调用 `page_act`，并传入返回的 `runId` 和 `epoch`。
+3. 对每个计划步骤调用 `page_act`，并传入返回的 `runId`、`epoch` 和目标 locator。
 4. 对每条已注册断言调用 `page_expect`。
 5. 使用 `page_observe` 携带 `pageId` 和 `afterSeq`，读取新的页面事件。
 6. 使用 `action: "end"` 和 `runId` 调用 `page_run`，获取结论和证据。
+
+点击目标优先使用无障碍角色和名称，无需修改业务代码：
+
+```json
+{
+  "type": "click",
+  "target": { "by": "role", "role": "button", "name": "立即创建" }
+}
+```
+
+`name` 默认做不区分大小写的包含匹配，设置 `exact: true` 时要求完全一致。已有 `data-testid` 时也可使用 `{ "by": "testId", "testId": "..." }`。
 
 断言示例：
 
 ```json
 {
   "expectId": "cart-total",
-  "testId": "cart-total",
+  "target": { "by": "role", "role": "status", "name": "购物车合计" },
   "property": "text",
   "condition": { "op": "equals", "value": "$10.00" }
 }
@@ -163,5 +174,5 @@ function Cart({ total }: { total: number }) {
 
 - 收集器仅监听 loopback 地址，并校验浏览器 `Origin` 和共享 token。
 - 面向本地 Vite 开发页面；远程部署页面需要单独设计安全连接方式。
-- 当前支持 `data-testid` 元素、点击、快照、简单文本/可见性断言、受限的网络/Console 采集和显式值上报；不执行任意 JavaScript。
+- 当前支持按 `role` + `name` 或 `data-testid` 定位元素、点击、快照、简单文本/可见性断言、受限的网络/Console 采集和显式值上报；不执行任意 JavaScript。
 - npm 包名使用 `@ninebot/webpilot`。包仍标记为 `private`，可本地安装 tarball，但不能直接发布到 npm registry。

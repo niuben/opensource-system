@@ -7,7 +7,7 @@ import {
   removeCollectorRecord,
   writeCollectorRecord,
 } from "../shared/discovery.js";
-import type { ProbeCaptureConfig, ProbeExpectation } from "../shared/protocol.js";
+import type { ProbeCaptureConfig, ProbeExpectation, ProbeLocator } from "../shared/protocol.js";
 import { RunExecutor } from "../run/executor.js";
 import { createRunStore, type RunTransport } from "../run/transport.js";
 import type { RunState } from "../run/state.js";
@@ -220,7 +220,7 @@ export class PageBridge {
     epoch: number;
     opId: string;
     stepId: string;
-    action: { type: "click"; testId: string };
+    action: { type: "click"; target: ProbeLocator };
   }) {
     const run = this.requireRun(args.runId, args.pageId);
     if ("ok" in run) return run;
